@@ -30,6 +30,7 @@ configuring the simulator for your scenario.
    interference
    ray_tracing_simulation
    animated_targets
+   isaac_sim
    stretch_processing
 
 .. toctree::
