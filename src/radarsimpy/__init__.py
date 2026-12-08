@@ -63,6 +63,9 @@ from . import mesh_kit
 # Animated 3D model (glTF 2.0 / GLB) utilities
 from . import animation_kit
 
+# NVIDIA Isaac Sim / OpenUSD scene utilities (pxr imported lazily)
+from . import isaac_kit
+
 # Scene state retrieval
 from .scene import get_scene_state
 
@@ -108,6 +111,7 @@ __all__ = [
     "tools",
     "mesh_kit",
     "animation_kit",
+    "isaac_kit",
     # Metadata
     "__version__",
     "__author__",
