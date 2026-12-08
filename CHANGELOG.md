@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - `radarsimpy.isaac_kit` for NVIDIA Isaac Sim and OpenUSD scenes. `IsaacScene` turns prims into mesh targets and mounts the radar on a prim, converting Y-up stages, `metersPerUnit` and prim scale to RadarSimPy's Z-up, meters frame. `IsaacRadarSensor` runs `sim_radar` once per radar frame from an Isaac Sim physics callback, using rigid-body velocities from the physics engine. `TrajectoryRecorder` records a run and simulates it in one call with time-varying motion. `pxr` is imported only when used, so `import radarsimpy` does not need it; outside Isaac Sim, install `usd-core` to read USD files. The tests in `tests/test_module_isaac_kit.py` are skipped unless `pxr` is installed (`uv run --with usd-core pytest`)
+- Isaac Sim setup instructions in the Isaac Sim user guide, pointing to the new [radarsimis](https://github.com/radarsimx/radarsimis) example project (setup tutorial, online and offline demos)
 
 ---
 
