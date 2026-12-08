@@ -11,3 +11,4 @@ API
    scene
    animation
    isaac
+   gazebo

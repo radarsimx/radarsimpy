@@ -196,6 +196,7 @@ Conversions, the rotation order in full, and the boresight shortcut `rotation = 
 Find more usage examples at [radarsimx.com](https://radarsimx.com/category/examples/). Source files are available in the [radarsimnb repository](https://github.com/radarsimx/radarsimnb).
 
 For NVIDIA Isaac Sim, the [radarsimis repository](https://github.com/radarsimx/radarsimis) has a setup tutorial and ready-to-run demos.
+For Gazebo Sim, the [radarsimgz repository](https://github.com/radarsimx/radarsimgz) does the same with `radarsimpy.gazebo_kit`.
 
 - ### **Radar Systems & Waveforms**
 

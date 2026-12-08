@@ -66,6 +66,9 @@ from . import animation_kit
 # NVIDIA Isaac Sim / OpenUSD scene utilities (pxr imported lazily)
 from . import isaac_kit
 
+# Gazebo Sim / SDFormat scene utilities (gz imported lazily)
+from . import gazebo_kit
+
 # Scene state retrieval
 from .scene import get_scene_state
 
@@ -112,6 +115,7 @@ __all__ = [
     "mesh_kit",
     "animation_kit",
     "isaac_kit",
+    "gazebo_kit",
     # Metadata
     "__version__",
     "__author__",

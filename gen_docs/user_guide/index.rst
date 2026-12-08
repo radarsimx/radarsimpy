@@ -31,6 +31,7 @@ configuring the simulator for your scenario.
    ray_tracing_simulation
    animated_targets
    isaac_sim
+   gazebo_sim
    stretch_processing
 
 .. toctree::
