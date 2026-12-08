@@ -19,6 +19,11 @@ and macOS (Intel and Apple Silicon). See :doc:`dependencies` for the supported
 operating system versions and the packages you need to install first.
 
 
+.. note::
+   For NVIDIA Isaac Sim, see :doc:`isaac_sim`. Isaac Sim 6.x needs the Python
+   3.12 module for Linux x86_64.
+
+
 Directory Structure
 -------------------
 

@@ -6,6 +6,12 @@ Worked examples are published on `radarsimx.com
 the `radarsimnb repository <https://github.com/radarsimx/radarsimnb>`_. Some
 examples appear under more than one topic below.
 
+Isaac Sim
+---------
+* `radarsimis <https://github.com/radarsimx/radarsimis>`_: setup tutorial and
+  online/offline demos of a moving vehicle in NVIDIA Isaac Sim (see
+  :doc:`isaac_sim`)
+
 Waveform
 --------
 * `Pulsed Radar <https://radarsimx.com/2024/09/13/pulsed-radar/>`_

@@ -13,10 +13,34 @@ baseband (ADC) samples, so your own signal processing can run on them.
 Setup
 -----
 
-- **Inside Isaac Sim**: install RadarSimPy into the Isaac Sim Python
-  environment (Python 3.12 for Isaac Sim 6.x). ``pxr`` comes with Isaac Sim.
-  Do **not** install ``usd-core`` there.
-- **Outside Isaac Sim** (for USD files, or tests): ``pip install usd-core``.
+Isaac Sim 6.x runs Python 3.12, so you need the RadarSimPy module built for
+Python 3.12 on Linux x86_64.
+
+**Recommended: the radarsimis example project.** The `radarsimis repository
+<https://github.com/radarsimx/radarsimis>`_ is a ready-to-run environment for
+Isaac Sim 6.2 with two demos (online and offline). Its README is a step-by-step
+tutorial:
+
+.. code-block:: bash
+
+    git clone https://github.com/radarsimx/radarsimis.git
+    cd radarsimis
+    uv sync                                                  # Isaac Sim 6.2, ~23 GB
+    uv run python scripts/setup_radarsimpy.py /path/to/radarsimpy
+    OMNI_KIT_ACCEPT_EULA=YES uv run python demos/online_moving_vehicle.py
+
+``setup_radarsimpy.py`` copies the compiled ``radarsimpy/`` folder into the
+project, checks that it is the Python 3.12 build and imports
+:mod:`radarsimpy.isaac_kit`.
+
+**Your own Isaac Sim environment.** Copy the ``radarsimpy/`` folder next to
+your script, as in :doc:`installation`, and install RadarSimPy's dependencies
+(``scipy``, ``trimesh``) into the Python that runs Isaac Sim (for example with
+``./python.sh -m pip install scipy trimesh`` in a standalone Isaac Sim
+install). ``pxr`` comes with Isaac Sim: do **not** install ``usd-core`` there.
+
+**Outside Isaac Sim** (reading USD files, or running the tests):
+``pip install usd-core``.
 
 
 Online: one simulation per radar frame
