@@ -35,6 +35,7 @@ cimport cython
 
 # C++ type definitions
 from libcpp.string cimport string
+from libcpp cimport bool
 from libcpp.memory cimport shared_ptr, make_shared
 from radarsimpy.includes.type_def cimport (
     float_t,
@@ -152,10 +153,12 @@ cdef inline raise_err(RadarSimErrorCode err):
 @cython.boundscheck(False)
 @cython.wraparound(False)
 cpdef sim_radar(radar, targets, density=1, level=None, interf=None,
-                ray_filter=None, back_propagating=False, device="auto", log_path=None, dry_run=False):
+                ray_filter=None, back_propagating=False, device="auto", log_path=None, dry_run=False,
+                gemm_baseband=False):
     """
     sim_radar(radar, targets, density=1, level=None, interf=None, ray_filter=None,
-              back_propagating=False, device="auto", log_path=None, dry_run=False)
+              back_propagating=False, device="auto", log_path=None, dry_run=False,
+              gemm_baseband=False)
 
     Simulates the radar's baseband response for a given scene.
 
@@ -233,6 +236,15 @@ cpdef sim_radar(radar, targets, density=1, level=None, interf=None,
     :param bool dry_run:
         Whether to enable dry run mode. When enabled, the simulation will skip actual ray tracing
         while still performing setup and validation. Default: ``False``.
+    :param bool gemm_baseband:
+        Experimental. Compute the mesh targets' baseband as matrix multiplies
+        (cuBLAS) instead of one term per ray path, pulse and sample. Much faster
+        on scenes with many paths, pulses and samples, and close to the default
+        result (errors of -75 dBc or lower against it). Needs a GPU run and a
+        library built with ``GPU_GEMM_BASEBAND``, and applies only at the
+        ``"frame"`` fidelity level with no phase noise; otherwise the default
+        baseband runs. Point targets are not affected. When set, the result
+        includes ``gemm_baseband_used``. Default: ``False``.
 
     :return:
         A dictionary containing the simulated baseband response and related data:
@@ -254,6 +266,8 @@ cpdef sim_radar(radar, targets, density=1, level=None, interf=None,
         - **noise** (*numpy.ndarray*): Time-domain noise data with the same shape and order as `baseband`.
         - **interference** (*numpy.ndarray*): Time-domain interference data (if applicable), with the same shape and order as `baseband`.
         - **timestamp** (*numpy.ndarray*): Timestamp array, directly derived from ``Radar.timestamp``.
+        - **gemm_baseband_used** (*bool*): Only when ``gemm_baseband`` is set: whether the
+          matrix-multiply baseband ran.
 
     :rtype: dict
 
@@ -406,9 +420,13 @@ cpdef sim_radar(radar, targets, density=1, level=None, interf=None,
         err = point_sim_gpu.Run(radar_c, points_manager)
         if err: raise_err(err)
 
+        # Experimental: the matrix-multiply (GEMM) mesh baseband, when the
+        # library was built with GPU_GEMM_BASEBAND; otherwise the kernel runs.
+        mesh_sim_gpu.SetGemmBaseband(<bool>gemm_baseband)
         err = mesh_sim_gpu.Run(radar_c, targets_manager, level_id, <float_t>density,
                                ray_filter_c, back_propagating, log_path_c, dry_run)
         if err: raise_err(err)
+        gemm_used = mesh_sim_gpu.GemmBasebandUsed()
 
         radar_c.get()[0].SyncBaseband()
 
@@ -445,9 +463,12 @@ cpdef sim_radar(radar, targets, density=1, level=None, interf=None,
     noise_mat = (np.asarray(noise_real_out) if not is_complex
                  else np.asarray(noise_real_out) + 1j * np.asarray(noise_imag_out))
 
-    return {
+    result = {
         "baseband": baseband,
         "noise": noise_mat,
         "timestamp": timestamp,
         "interference": interference
     }
+    if gemm_baseband:
+        result["gemm_baseband_used"] = device_lower != "cpu" and gemm_used
+    return result
