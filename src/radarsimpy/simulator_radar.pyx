@@ -240,10 +240,11 @@ cpdef sim_radar(radar, targets, density=1, level=None, interf=None,
         Experimental. Compute the mesh targets' baseband as matrix multiplies
         (cuBLAS) instead of one term per ray path, pulse and sample. Much faster
         on scenes with many paths, pulses and samples, and close to the default
-        result (errors of -75 dBc or lower against it). Needs a GPU run and a
-        library built with ``GPU_GEMM_BASEBAND``, and applies only at the
-        ``"frame"`` fidelity level with no phase noise; otherwise the default
-        baseband runs. Point targets are not affected. When set, the result
+        result (errors of -75 dBc or lower against it). Needs a GPU run, a
+        library built with ``GPU_GEMM_BASEBAND`` (GPU builds are), and cuBLAS
+        from the CUDA toolkit, found at run time on ``PATH`` or through
+        ``CUDA_PATH``; applies only at the ``"frame"`` fidelity level with no
+        phase noise. Otherwise the default baseband runs. Point targets are not affected. When set, the result
         includes ``gemm_baseband_used``. Default: ``False``.
 
     :return:
