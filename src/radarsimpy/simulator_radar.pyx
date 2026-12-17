@@ -241,10 +241,12 @@ cpdef sim_radar(radar, targets, density=1, level=None, interf=None,
         (cuBLAS) instead of one term per ray path, pulse and sample. Much faster
         on scenes with many paths, pulses and samples, and close to the default
         result (errors of -75 dBc or lower against it). Needs a GPU run, a
-        library built with ``GPU_GEMM_BASEBAND`` (GPU builds are), and cuBLAS
-        from the CUDA toolkit, found at run time on ``PATH`` or through
-        ``CUDA_PATH``; applies only at the ``"frame"`` fidelity level with no
-        phase noise. Otherwise the default baseband runs. Point targets are not affected. When set, the result
+        library built with ``GPU_GEMM_BASEBAND`` (GPU builds are), and cuBLAS of
+        the build's CUDA version at run time: NVIDIA's pip package
+        (``pip install nvidia-cublas`` for CUDA 13, ``nvidia-cublas-cu12`` for
+        CUDA 12) or the CUDA toolkit on ``PATH`` or ``CUDA_PATH``. Applies only
+        at the ``"frame"`` fidelity level with no phase noise. Otherwise the
+        default baseband runs. Point targets are not affected. When set, the result
         includes ``gemm_baseband_used``. Default: ``False``.
 
     :return:
@@ -422,7 +424,11 @@ cpdef sim_radar(radar, targets, density=1, level=None, interf=None,
         if err: raise_err(err)
 
         # Experimental: the matrix-multiply (GEMM) mesh baseband, when the
-        # library was built with GPU_GEMM_BASEBAND; otherwise the kernel runs.
+        # library was built with GPU_GEMM_BASEBAND and cuBLAS loads; otherwise
+        # the kernel runs. A cuBLAS installed with pip is made findable first.
+        if gemm_baseband:
+            from radarsimpy._cublas import prepare_cublas
+            prepare_cublas()
         mesh_sim_gpu.SetGemmBaseband(<bool>gemm_baseband)
         err = mesh_sim_gpu.Run(radar_c, targets_manager, level_id, <float_t>density,
                                ray_filter_c, back_propagating, log_path_c, dry_run)

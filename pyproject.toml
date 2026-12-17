@@ -47,10 +47,20 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Alternative mesh-processing libraries for 3D model support.
-mesh = ["pymeshlab>=2022.2", "pyvista>=0.36.0", "meshio>=5.0.0"]
+# Alternative mesh-processing libraries for 3D model support. PyMeshLab
+# publishes no wheels for Python 3.15 yet, so it is left out there.
+mesh = [
+    "pymeshlab>=2022.2; python_version < '3.15'",
+    "pyvista>=0.36.0",
+    "meshio>=5.0.0",
+]
 # glTF 2.0 / GLB keyframe animation support (radarsimpy.animation_kit).
 gltf = ["pygltflib>=1.16.0"]
+# cuBLAS for the GEMM mesh baseband, sim_radar(..., gemm_baseband=True), of a
+# GPU build; NVIDIA's wheels, about 400-600 MB. Pick the build's CUDA version.
+# Without either, the CUDA toolkit's cuBLAS is used, or the default baseband.
+gemm-cuda13 = ["nvidia-cublas>=13,<14"]
+gemm-cuda12 = ["nvidia-cublas-cu12>=12,<13"]
 
 [project.urls]
 Homepage = "https://github.com/radarsimx/radarsimpy"
