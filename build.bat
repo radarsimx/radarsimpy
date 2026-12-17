@@ -431,7 +431,7 @@ REM   Uses Visual Studio generators for Windows compatibility.
 REM Arguments:
 REM   None
 REM Global Variables Used:
-REM   ARCH - Determines GPU_BUILD CMake option
+REM   ARCH - Determines GPU_BUILD and GPU_GEMM_BASEBAND CMake options
 REM   LICENSE - Determines ENABLE_LICENSE CMake option
 REM   TEST - Determines GTEST CMake option
 REM   DEPS - Determines RADARSIMCPP_DEPS_PREFER_DOWNLOAD CMake option
@@ -475,7 +475,9 @@ REM   Sets CMAKE_FAILED=1 and exits on any CMake failures
     if /I "%DEPS%" == "release" set DEPS_DOWNLOAD_FLAG=ON
 
     set CMAKE_OPTIONS=-DENABLE_LICENSE=!LICENSE_FLAG! -DGTEST=!GTEST_FLAG! -DRADARSIMCPP_DEPS_PREFER_DOWNLOAD=!DEPS_DOWNLOAD_FLAG!
-    if /I "%ARCH%" == "gpu" set CMAKE_OPTIONS=-DGPU_BUILD=ON !CMAKE_OPTIONS!
+    REM A GPU build also compiles the matrix-multiply mesh baseband, which
+    REM sim_radar(..., gemm_baseband=True) selects. It links cuBLAS.
+    if /I "%ARCH%" == "gpu" set CMAKE_OPTIONS=-DGPU_BUILD=ON -DGPU_GEMM_BASEBAND=ON !CMAKE_OPTIONS!
 
     REM A GPU build generates code for every supported architecture, which is
     REM most of its compile time. Set RADARSIMX_CUDA_ARCHITECTURES to build for

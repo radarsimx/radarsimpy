@@ -391,6 +391,8 @@ cdef extern from "simulator_mesh.hpp":
                               bool back_propagating,             # Enable back-propagation
                               string log_path,                   # Debug log file path
                               bool dry_run)                      # Dry run mode flag
+        void SetGemmBaseband(bool enable)          # Request the matrix-multiply baseband (GPU)
+        bool GemmBasebandUsed()                    # Whether the last Run() used it
 
 # --- Radar Cross Section (RCS) Calculation ---
 # RCS calculation using physical optics and scattering theory.

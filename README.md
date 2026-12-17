@@ -139,6 +139,17 @@ data = sim_radar(radar, targets, device="auto")  # "auto" (default), "gpu" or "c
 - `"gpu"` falls back to the CPU with a `RuntimeWarning` when no GPU is usable, so a timing taken from that run is a CPU timing.
 - `CUDA_VISIBLE_DEVICES=-1` hides the GPU, which makes `"auto"` run on the CPU.
 
+#### Matrix-multiply mesh baseband (experimental)
+
+On the GPU, `sim_radar(..., gemm_baseband=True)` computes the baseband of mesh targets with matrix multiplies (cuBLAS) instead of one term per ray path, pulse and sample. On scenes with many paths it is about 15-25x faster, with errors of -75 dBc or lower against the default. It needs cuBLAS for the module's CUDA version, which is not bundled (about 400 MB):
+
+```bash
+pip install nvidia-cublas         # CUDA 13 modules
+pip install nvidia-cublas-cu12    # CUDA 12 modules
+```
+
+A CUDA toolkit on `PATH` or `CUDA_PATH` works as well. Without cuBLAS, or for a scene it does not cover (fidelity other than `"frame"`, phase noise), the default baseband runs; the result's `gemm_baseband_used` says which one did.
+
 ### Performance
 
 Execution time in seconds for examples from the [radarsimnb repository](https://github.com/radarsimx/radarsimnb), across releases:

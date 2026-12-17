@@ -711,7 +711,7 @@ clean_build_artifacts() {
 #   5. Returns to original working directory
 # CMake Flags Set:
 #   - CMAKE_BUILD_TYPE=Release (always)
-#   - GPU_BUILD=ON (if ARCH=gpu)
+#   - GPU_BUILD=ON, GPU_GEMM_BASEBAND=ON (if ARCH=gpu)
 #   - ENABLE_LICENSE=ON/OFF (based on LICENSE setting)
 #   - GTEST=ON/OFF (based on TEST setting)
 #   - RADARSIMCPP_DEPS_PREFER_DOWNLOAD=ON/OFF (based on DEPS setting)
@@ -733,7 +733,9 @@ build_cpp_library() {
     # Add architecture-specific flags
     arch_lower=$(echo "${ARCH}" | tr '[:upper:]' '[:lower:]')
     if [ "${arch_lower}" = "gpu" ]; then
-        cmake_args+=" -DGPU_BUILD=ON"
+        # Also compile the matrix-multiply mesh baseband, which
+        # sim_radar(..., gemm_baseband=True) selects. It links cuBLAS.
+        cmake_args+=" -DGPU_BUILD=ON -DGPU_GEMM_BASEBAND=ON"
     fi
 
     # A GPU build generates code for every supported architecture, which is most
