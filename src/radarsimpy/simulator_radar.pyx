@@ -25,6 +25,8 @@ ray-tracing, interference modeling, and noise simulation.
 
 """
 
+import warnings
+
 # NumPy imports
 import numpy as np
 cimport numpy as np
@@ -68,6 +70,10 @@ from radarsimpy.lib.cp_radarsimc cimport (
 )
 
 from radarsimpy.mesh_kit import import_mesh_module
+
+# GemmBaseband::kModelErrorWarnCycles: above this estimated phase error (cycles)
+# the GEMM baseband's error may reach -60 dBc of the peak.
+_GEMM_MODEL_ERROR_WARN = 5e-3
 
 # Constants for better maintainability
 cdef:
@@ -245,9 +251,14 @@ cpdef sim_radar(radar, targets, density=1, level=None, interf=None,
         the build's CUDA version at run time: NVIDIA's pip package
         (``pip install nvidia-cublas`` for CUDA 13, ``nvidia-cublas-cu12`` for
         CUDA 12) or the CUDA toolkit on ``PATH`` or ``CUDA_PATH``. Applies only
-        at the ``"frame"`` fidelity level with no phase noise. Otherwise the
-        default baseband runs. Point targets are not affected. When set, the result
-        includes ``gemm_baseband_used``. Default: ``False``.
+        at the ``"frame"`` fidelity level, and with phase noise only when pulses
+        start a whole number of samples apart. Otherwise the default baseband
+        runs. Point targets are not affected. Its accuracy drops for very fast
+        targets passing close to the radar (the Doppler changes across the
+        frame): a ``RuntimeWarning`` is issued when the estimated error may
+        reach -60 dBc of the peak; the default baseband is exact there. When
+        set, the result includes ``gemm_baseband_used`` and
+        ``gemm_baseband_model_error``. Default: ``False``.
 
     :return:
         A dictionary containing the simulated baseband response and related data:
@@ -271,6 +282,9 @@ cpdef sim_radar(radar, targets, density=1, level=None, interf=None,
         - **timestamp** (*numpy.ndarray*): Timestamp array, directly derived from ``Radar.timestamp``.
         - **gemm_baseband_used** (*bool*): Only when ``gemm_baseband`` is set: whether the
           matrix-multiply baseband ran.
+        - **gemm_baseband_model_error** (*float*): Only when ``gemm_baseband`` is set: a
+          bound on its uncorrected phase error, in cycles (0 when it did not run). Above
+          5e-3 the error may reach -60 dBc of the peak.
 
     :rtype: dict
 
@@ -434,6 +448,16 @@ cpdef sim_radar(radar, targets, density=1, level=None, interf=None,
                                ray_filter_c, back_propagating, log_path_c, dry_run)
         if err: raise_err(err)
         gemm_used = mesh_sim_gpu.GemmBasebandUsed()
+        gemm_model_error = mesh_sim_gpu.GemmBasebandModelError()
+        if gemm_used and gemm_model_error > _GEMM_MODEL_ERROR_WARN:
+            warnings.warn(
+                "gemm_baseband: a fast target passing close to the radar "
+                f"(estimated phase error {gemm_model_error:.3g} cycles) may put "
+                "the baseband error near or above -60 dBc of the peak. Use "
+                "gemm_baseband=False for the exact result.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
 
         radar_c.get()[0].SyncBaseband()
 
@@ -478,4 +502,7 @@ cpdef sim_radar(radar, targets, density=1, level=None, interf=None,
     }
     if gemm_baseband:
         result["gemm_baseband_used"] = device_lower != "cpu" and gemm_used
+        result["gemm_baseband_model_error"] = (
+            gemm_model_error if device_lower != "cpu" else 0.0
+        )
     return result

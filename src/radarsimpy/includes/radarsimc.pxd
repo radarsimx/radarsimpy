@@ -393,6 +393,7 @@ cdef extern from "simulator_mesh.hpp":
                               bool dry_run)                      # Dry run mode flag
         void SetGemmBaseband(bool enable)          # Request the matrix-multiply baseband (GPU)
         bool GemmBasebandUsed()                    # Whether the last Run() used it
+        double GemmBasebandModelError()            # Its estimated model error (cycles)
 
 # --- Radar Cross Section (RCS) Calculation ---
 # RCS calculation using physical optics and scattering theory.
