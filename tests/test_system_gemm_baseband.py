@@ -1,11 +1,11 @@
 """
-The GEMM mesh baseband's model-error warning
+The GEMM mesh baseband against the default baseband
 
-The matrix-multiply baseband (``sim_radar(..., gemm_baseband=True)``) takes the
-delay within a pulse with the range rate of a reference pulse. A target that
-passes close to the radar fast changes its range rate over the frame, which
-the method does not correct: ``sim_radar`` reports a bound on that error in
-``gemm_baseband_model_error`` and warns when it may reach -60 dBc.
+The matrix-multiply baseband (``sim_radar(..., gemm_baseband=True)``) is an
+approximation of the default one. At the ``"frame"`` fidelity level each ray
+path keeps one range rate over the frame, which the GEMM reproduces exactly,
+so a target crossing close to the radar matches as well as one coming
+straight at it.
 
 Skipped unless the GEMM baseband actually runs (GPU build, CUDA device,
 cuBLAS).
@@ -18,8 +18,6 @@ cuBLAS).
 
 """
 
-import warnings
-
 import numpy as np
 import pytest
 
@@ -30,14 +28,24 @@ from radarsimpy.simulator import (  # pylint: disable=no-name-in-module
 )
 
 
-def _run(speed):
-    """A 24 GHz FMCW radar and a plate 10 m away moving at ``speed``"""
+def _range_doppler(baseband):
+    return np.fft.fft(np.fft.fft(baseband, axis=2), axis=1)
+
+
+@pytest.mark.skipif(not gpu_available(), reason="needs a CUDA device")
+@pytest.mark.parametrize(
+    "location, speed",
+    [((10, 0, 0), (-10, 0, 0)), ((10, -2, 0), (0, 30, 0))],
+    ids=["approaching", "crossing"],
+)
+def test_gemm_matches_default_baseband(location, speed):
+    """A plate 10 m away, approaching or crossing at 30 m/s: within -60 dBc"""
     tx = Transmitter(
-        f=[24.075e9, 24.175e9],
+        f=[77e9 - 50e6, 77e9 + 50e6],
         t=80e-6,
         tx_power=10,
         prp=100e-6,
-        pulses=64,
+        pulses=128,
         channels=[{"location": (0, 0, 0)}],
     )
     rx = Receiver(
@@ -52,37 +60,17 @@ def _run(speed):
     targets = [
         {
             "model": "./models/plate5x5.stl",
-            "location": np.array([10, 0, 0]),
+            "location": np.array(location),
             "speed": np.array(speed),
         }
     ]
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        result = sim_radar(
-            radar, targets, density=0.4, device="gpu", gemm_baseband=True
-        )
-    gemm_warnings = [
-        w
-        for w in caught
-        if issubclass(w.category, RuntimeWarning)
-        and "gemm_baseband" in str(w.message)
-    ]
-    return result, gemm_warnings
-
-
-@pytest.mark.skipif(not gpu_available(), reason="needs a CUDA device")
-def test_gemm_model_error_warning():
-    """No warning for a slow target, a warning for a fast one passing close"""
-    result, caught = _run([-10, 0, 0])
-    if not result["gemm_baseband_used"]:
+    ref = sim_radar(radar, targets, density=0.4, device="gpu")
+    test = sim_radar(radar, targets, density=0.4, device="gpu", gemm_baseband=True)
+    if not test["gemm_baseband_used"]:
         pytest.skip("GEMM baseband unavailable (not built, or no cuBLAS)")
-    assert 0.0 <= result["gemm_baseband_model_error"] < 5e-3
-    assert not caught
-
-    # 3 km/s across the line of sight at 10 m: the range rate changes by
-    # v^2 / R = 9e5 m/s^2.
-    result, caught = _run([0, 3000, 0])
-    assert result["gemm_baseband_used"]
-    assert result["gemm_baseband_model_error"] > 5e-3
-    assert len(caught) == 1
-    assert "gemm_baseband=False" in str(caught[0].message)
+    rd_ref = _range_doppler(ref["baseband"])
+    rd_test = _range_doppler(test["baseband"])
+    err_db = 20 * np.log10(
+        np.max(np.abs(rd_test - rd_ref)) / np.max(np.abs(rd_ref))
+    )
+    assert err_db < -60, f"range-Doppler error {err_db:.1f} dBc"
