@@ -245,8 +245,10 @@ cpdef sim_radar(radar, targets, density=1, level=None, interf=None,
         the build's CUDA version at run time: NVIDIA's pip package
         (``pip install nvidia-cublas`` for CUDA 13, ``nvidia-cublas-cu12`` for
         CUDA 12) or the CUDA toolkit on ``PATH`` or ``CUDA_PATH``. Applies only
-        at the ``"frame"`` fidelity level, and with phase noise only when pulses
-        start a whole number of samples apart. Otherwise the default baseband
+        at the ``"frame"`` fidelity level, and with phase noise only when every
+        pulse starts within 0.1 sample of a whole number of samples after the
+        first pulse. Snapping each PRP to whole samples meets this, e.g.
+        ``prp = np.round(prp * fs) / fs``. Otherwise the default baseband
         runs. Point targets are not affected. When set, the result
         includes ``gemm_baseband_used``. Default: ``False``.
 
