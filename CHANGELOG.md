@@ -8,8 +8,12 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- `radarsimpy.isaac_kit` for NVIDIA Isaac Sim and OpenUSD scenes. `IsaacScene` turns prims into mesh targets and mounts the radar on a prim, converting Y-up stages, `metersPerUnit` and prim scale to RadarSimPy's Z-up, meters frame. `IsaacRadarSensor` runs `sim_radar` once per radar frame from an Isaac Sim physics callback, using rigid-body velocities from the physics engine. `TrajectoryRecorder` records a run and simulates it in one call with time-varying motion. `pxr` is imported only when used, so `import radarsimpy` does not need it; outside Isaac Sim, install `usd-core` to read USD files. The tests in `tests/test_module_isaac_kit.py` are skipped unless `pxr` is installed (`uv run --with usd-core pytest`)
-- Isaac Sim setup instructions in the Isaac Sim user guide, pointing to the new [radarsimis](https://github.com/radarsimx/radarsimis) example project (setup tutorial, online and offline demos)
+- `radarsimpy.isaac_kit` for simulating radar in NVIDIA Isaac Sim and OpenUSD scenes:
+  - `IsaacScene` turns prims into mesh targets, mounts the radar on a prim, and converts the stage to RadarSimPy's Z-up, meter coordinates
+  - `IsaacRadarSensor` runs `sim_radar` once per radar frame inside the simulation loop, using velocities from the physics engine
+  - `TrajectoryRecorder` records a run and simulates it in one call
+  - `pxr` is only needed when the kit is used. Outside Isaac Sim, install `usd-core` to read USD files
+- Isaac Sim setup guide, with links to the [radarsimis](https://github.com/radarsimx/radarsimis) example project
 
 ---
 
@@ -17,74 +21,54 @@ All notable changes to this project will be documented in this file.
 
 ### Removed
 
-- Python 3.10 support (end of life since October 2026). The minimum is now Python 3.11, and no 3.10 wheels are built. Patched releases of some dependencies (Pillow 13, soupsieve 4) no longer support 3.10, so the lockfile could not pick up their security fixes. `uv.lock` is resolved for Python 3.11.5 and later
-- Prebuilt packages for Intel (x86-64) Macs. MacOS releases and unit tests now run on Apple Silicon (ARM64) only, on the `macos-26` runner
+- Python 3.10 support. Python 3.11 or later is now required
+- Packages for Intel (x86-64) Macs. macOS packages are built for Apple Silicon only
 
 ### Changed
 
-- Windows and Linux now ship a single CUDA-enabled module instead of separate CPU and GPU (CUDA) modules. It runs on the GPU when a usable one is present and on the CPU with OpenMP otherwise. The CPU-only release workflows (`release_windows.yml`, `release_ubuntu.yml`) are removed, and the Windows and Ubuntu unit tests now build the CUDA module for every entry. MacOS stays CPU-only
-- The Windows and Linux release packages are renamed from `*_GPU` to `*_CPU_GPU` (for example `Windows_x86_64_CPU_GPU.zip`, `Ubuntu24_aarch64_CPU_GPU.tar.gz`), since the same module runs on either device
-- The Python extensions link the static CUDA runtime (`cudart_static`) instead of the shared one, so the CUDA module imports on a machine with no CUDA Toolkit installed
-- `gpu_available()` now also returns `False` when the GPU is older than every architecture the module was built for (for example a Pascal or Volta card with the CUDA 13 build). Before, it returned `True` and every kernel launch then failed; now the simulation falls back to the CPU
-- CPU runs of the CUDA module are faster: up to 1.4x for `level="sample"` and 1.2x at high `density`, which brings them in line with a CPU-only build. Host code in a CUDA build called CUDA's host-side `sin`/`cos`/`sincos` instead of the standard library's
-- The Ubuntu unit tests cache the installed CUDA toolkit too (`.github/actions/setup-cuda-linux`), saving the ~24 s apt install in each GPU job
-- Windows CI caches the installed CUDA toolkit (`.github/actions/setup-cuda-windows`), so NVIDIA's installer runs only when the CUDA version or sub-package list changes. It took about 210 s per job with the network installer, and about 600 s with the local one that the CUDA 12 release workflow used. The unused cuRAND runtime library is no longer installed; only its headers are
-- The unit tests build and run the C++ (Google Test) suite in one Python version per runner instead of every entry, since it does not depend on the Python version: 1 of 4 entries on Windows, 6 of 24 on Ubuntu (one per release and CPU architecture) and 1 of 4 on MacOS. The other entries build the module and run pytest. The unit tests install only the `test` dependency group, not the lint and docs tools. The C++ test binary follows `RADARSIMX_CUDA_ARCHITECTURES` when it is set, instead of always compiling for sm_75 and sm_86
-- Python dependencies are managed with [uv](https://docs.astral.sh/uv/). They are declared in `pyproject.toml` (runtime dependencies, plus `build`, `test` and `dev` dependency groups) and locked in `uv.lock`, replacing `requirements.txt`, `requirements-test.txt` and `requirements-dev.txt`. Run `uv sync` to set up a development environment. CI installs from the lockfile with `astral-sh/setup-uv`, so every job gets the same package versions, and uses its cache in place of the pip caches. `setup.py` now only builds the extensions; the package metadata moved to `pyproject.toml`. New optional extras: `mesh` (PyMeshLab, PyVista, meshio) and `gltf` (pygltflib)
-- Linux ARM64 builds in CI now download the prebuilt HDF5 and mbedTLS from the radarsimx-deps release (`--deps=release`), the same way every other platform does. Before, they used the copies in the `deps` submodule, because the release had no ARM64 archives
-- The README and the Dependencies, Installation and Build pages now list Linux ARM64 as supported, for both the CPU and GPU (CUDA) modules
-- CUDA 13 builds use CUDA 13.4.3 (cuRAND headers from `libcurand-dev-13-4` on Ubuntu), and the Ubuntu unit tests add a GPU entry for Ubuntu 26.04 (GCC 15)
-- MacOS builds and tests use Xcode 26.6
-- The User Guide is rewritten for clarity and accuracy, with updated terminology, examples and platform and dependency requirements. A malformed example URL is fixed
-- Updated `radarsimcpp` submodule to v15.6.0
+- Windows and Linux now ship one module that runs on the GPU when available and falls back to the CPU otherwise. The packages are renamed from `*_GPU` to `*_CPU_GPU` (for example `Windows_x86_64_CPU_GPU.zip`). macOS stays CPU-only
+- The CUDA module no longer needs the CUDA Toolkit installed to import
+- `gpu_available()` returns `False` for GPUs too old for the build (such as Pascal or Volta with CUDA 13), so the simulation falls back to the CPU instead of failing
+- Faster CPU runs of the CUDA module (up to 1.4x), now on par with a CPU-only build
+- Dependencies are managed with [uv](https://docs.astral.sh/uv/) in `pyproject.toml` and `uv.lock`, replacing the `requirements*.txt` files. Run `uv sync` to set up a development environment. New optional extras: `mesh` and `gltf`
+- Linux ARM64 is now listed as supported in the docs
+- Build tools: CUDA 13.4.3, Xcode 26.6, and a new Ubuntu 26.04 GPU test entry
+- Faster CI: the CUDA toolkit is cached, and the C++ tests run once per platform instead of in every job
+- Rewritten User Guide
+- Updated `radarsimcpp` to v15.6.0
+
+---
 
 ## [15.5.0] - 2026-10-13
 
 ### Added
 
-- Linux ARM64 (aarch64) packages for Ubuntu 22.04, 24.04 and 26.04, in both CPU and CUDA 13 versions, for Python 3.10-3.14. The Ubuntu unit tests also run on ARM64 (CPU only)
-- New User Guide pages: System Model, Transmitter, Receiver and Mutual Interference
-- New User Guide sections on pulsed waveforms, and on simultaneous transmit channels (how to combine the separated M x N channels into the signal a real receiver sees)
-- New figures for the animated-target, receiver-noise and phase-noise guides
-- `RADARSIMX_DEVICE_PARITY` build option. Run `set RADARSIMX_DEVICE_PARITY=ON` before `build.bat` to get a GPU build whose results match the CPU exactly, bit for bit. It runs about 1.7x slower, so it is off by default
-- `sim_radar` now raises a `RuntimeError` (`[ERROR_PO_LUT_OVERFLOW]`) when a scene produces more scattering points than it can store, instead of returning an incomplete result. The message explains how to fix it: lower `density`, narrow `ray_filter`, or set `skip_diffusion=True` on large surrounding surfaces
-- `radarsimpy.lib.np_float`, the NumPy dtype that matches the floating-point type the package was built with
-- `benchmarks/precision_ab.py`, a script that compares the accuracy and speed of two builds
-- Back-propagation test suite (`tests/test_system_back_propagation.py`) and multi-target benchmark scenes to go with it
-- Regression tests for the pulsed-radar, modulation and pulse-index fixes listed below
-- Dependabot now also checks the Python requirements files
+- Linux ARM64 packages for Ubuntu 22.04, 24.04 and 26.04 (CPU and CUDA 13)
+- User Guide pages on the system model, transmitter, receiver and mutual interference, plus sections on pulsed waveforms and simultaneous transmit channels
+- `RADARSIMX_DEVICE_PARITY` build option for GPU results that match the CPU bit for bit (about 1.7x slower, off by default)
+- `sim_radar` raises `[ERROR_PO_LUT_OVERFLOW]` when a scene has too many scattering points, instead of returning an incomplete result
+- `radarsimpy.lib.np_float`, the NumPy float type the package was built with
+- `benchmarks/precision_ab.py` to compare the accuracy and speed of two builds
+- New tests for back propagation, pulsed radar and modulation
 
 ### Fixed
 
-- `sim_radar(..., back_propagating=True)` reported multi-bounce returns at too short a range. For example, with two plates 30 m and 20 m from the radar and 20 m apart, the return showed up at 40 m instead of the correct 50 m. Simulations without back propagation are not affected
-- Pulsed radar: a target beyond the unambiguous range (`c * prp / 2`) could add a ghost return at the wrong sample, with a random and sometimes huge amplitude. The folded echo now appears only where it should. This affected point targets, mesh targets and interference
-- Waveform modulation was applied one sample too early, just before the echo arrived. For example, a 21-sample pulse came out 22 samples long
-- `sim_radar` with the default `level=None` could get the first sample of a pulse wrong for some numbers of samples per pulse (41, 47, 55, 61, ...). Common sizes such as 100, 128, 200 and 256 were not affected
-- Mesh simulation on the GPU with phase noise enabled failed with a CUDA error. This was a regression in 15.4.0. CPU runs were not affected
-- Documentation errors:
-  - The User Guide said that transmitting on several channels at once gives a combined signal. It does not: the simulator always returns the channels separated
-  - The README described `theta` and `pitch` incorrectly. `theta` is measured from the +z axis, and a positive `pitch` turns +x toward +z
-  - `mod_t` must be equally spaced. This was not stated before
+- `back_propagating=True` placed multi-bounce returns at too short a range
+- Pulsed radar: targets beyond the unambiguous range could produce ghost returns with random amplitude
+- Waveform modulation started one sample too early
+- With `level=None`, the first sample of a pulse could be wrong for some sample counts (41, 47, 55, ...)
+- GPU mesh simulation with phase noise failed with a CUDA error (regression in 15.4.0)
+- Documentation errors about simultaneous transmit channels, `theta` and `pitch`, and `mod_t` spacing
 
 ### Changed
 
-- Faster simulation through mixed-precision math. Values that need double precision (range, delay, phase) keep it, and everything else is now computed in single precision. On an RTX 3050 the baseband step of a mesh simulation is about **4x** faster. Point-target and interference simulation is **1.1x-2.6x** faster on the GPU and **1.05x-4.4x** faster on the CPU
-- Simulation results change very slightly because of the mixed-precision math. The difference is below -113 dBc for mesh scenes and below -145 dBc for point targets and interference
-- Interference simulation on the CPU now uses all cores; it was single-threaded before. Point-target simulation on Windows also makes better use of multiple cores
-- `sim_radar(..., back_propagating=True)` is redesigned. Direct and back-propagated returns are now computed together in one pass. For users this means:
-  - Each back-propagated return is checked against the surfaces it reflects off. A return that misses a surface or is blocked is dropped
-  - `ray_filter` counts all the reflections of a back-propagated return. Before, a seven-bounce return was counted as four
-  - Back-propagated returns are built only for rays that left the scene, not for rays stopped by the trace-depth limit
-  - Results are unchanged when the flag is off, and for scenes where rays do not bounce between surfaces, such as a single convex target
-- `ray_filter` counts the reflections of the whole path, including those on the way back with `back_propagating=True`. `ray_filter[1]` still limits how deep rays are traced
-- `float_t` in `type_def.pxd` now sets the precision of the whole package: `float` (default) gives the mixed-precision build and `double` gives an all-double build. Building with `double` did not compile before. Note that `double` also changes the precision of the mesh geometry, so mesh results differ from the default build
-- Stored test reference values are re-recorded. Tests now allow an error relative to the peak of the expected signal (1e-6 for the ideal and interference tests, 3e-5 for the mesh tests) instead of comparing element by element
-- Documentation:
-  - The coordinate systems page is rewritten, with new figures, a summary table and worked examples
-  - The ray-tracing guide is updated for the new back propagation
-  - The README has a new section on choosing the CPU or GPU, a benchmark table across releases, an index of the User Guide, and lists `pygltflib` as an optional dependency
-  - All figures are redrawn in one consistent style
-- Updated `radarsimcpp` submodule to v15.5.0
+- Faster simulation using mixed precision: range, delay and phase stay in double precision, the rest uses single. Mesh baseband is about 4x faster on the GPU; point targets and interference are 1.1x-2.6x faster on the GPU and up to 4.4x on the CPU. Results change by less than -113 dBc
+- Interference simulation on the CPU now uses all cores
+- Redesigned back propagation. Direct and back-propagated returns are computed in one pass, blocked returns are dropped, and `ray_filter` counts every reflection on the path. Results are unchanged when the flag is off
+- `float_t` in `type_def.pxd` sets the precision of the whole package: `float` (default) or `double`
+- Tests compare against the signal peak instead of element by element
+- Rewritten coordinate systems page and redrawn figures
+- Updated `radarsimcpp` to v15.5.0
 
 ---
 
@@ -92,36 +76,30 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- `radarsimpy.animation_kit`, which turns a keyframe-animated glTF 2.0 / GLB model into ordinary target dictionaries. Each animated node becomes its own target whose `location`, `speed`, `rotation` and `rotation_rate` are sampled at `radar.time_prop["timestamp"]`, so a spinning rotor, a turning wheel or a keyframed flight path is simulated from the motion authored in the file instead of being re-derived by hand. Velocity and angular rate come from the analytic derivative of the keyframe interpolation, not from differencing the sample grid, because the timestamp restarts at every channel and frame. `STEP`, `LINEAR` and `CUBICSPLINE` samplers, nested node hierarchies and the glTF Y-up to RadarSimPy Z-up conversion are handled; skinning, morph targets and animated scale raise a descriptive `NotImplementedError`, since the ray tracer transforms each target rigidly. Requires the optional `pygltflib` package, discovered at runtime the same way the mesh backends are
-- `radarsimpy.mesh_kit.load_mesh` accepts an in-memory `{"points": ..., "cells": ...}` dictionary in place of a file path, so generated geometry can be simulated without a temporary file. This is how `animation_kit` hands over the parts it extracts from an animated model
-- `gltf` pytest marker, which skips the animated-model tests when `pygltflib` is not installed
-- `benchmarks/bench_sbr.py`, a timing harness for the mesh (SBR) simulator. Sweeps the parameters that drive ray-tracing cost -- `density`, `level`, transmit/receive channel count, model, pulse count -- writes a self-describing JSON record, and turns two such records into a speedup table with `--compare`. `--omp-scaling` re-runs the sweeps in a subprocess per `OMP_NUM_THREADS` value, which is the only way to vary it (the OpenMP runtime reads it at load time) and the measurement that distinguishes real parallel speedup from lock contention
-- `benchmarks/capture_reference.py`, which records the baseband of six scenes chosen to exercise distinct code paths and diffs a fresh capture against a saved one, so a change to the tracer can be reviewed as a numerical delta instead of a wall of failing asserts
-- `benchmarks/baseline/`, holding the pre-optimization CPU and GPU sweeps and reference captures
-- `RADARSIMX_CUDA_ARCHITECTURES` environment variable, honored by `build.sh` and `build.bat`, restricting a GPU build to the given CUDA architectures instead of all eleven. Unset -- as in CI and release builds -- still produces the complete fat binary
-- `gate_delay` parameter in `Receiver` for range-gated deramp (stretch) processing. The receive window opens at this delay after the chirp start and the deramp reference is the transmit chirp delayed by the same amount, so a target at `c * gate_delay / 2` beats at DC. This makes long-range FMCW/stretch radars representable: previously the reference sat at zero delay, so a 111 km target at a 6e12 Hz/s chirp slope produced a 4.45 GHz beat tone that aliased past any practical ADC rate. Defaults to `0`, which reproduces the previous zero-delay behavior bit-for-bit
-- `Receiver.gate_delay` and `Receiver.gate_range` properties
-- `Radar.chirp_slope`, `Radar.unambiguous_range_span` and `Radar.unambiguous_range_window` properties, describing deramp (stretch) processing of a linear FM waveform. The window is one-sided `[0, span]` when un-gated (all beat tones are positive, so the full `[0, fs)` band is usable) and two-sided `gate_range +/- span/2` when gated (the residual delay is signed). All three report `None` when the waveform is not a linear FM ramp
-- Range gate test suite (`test_system_range_gate.py`)
-- `--deps` build option (`build.sh` / `build.bat`) selecting where the prebuilt third-party libraries come from: `repo` (default) reads the committed `libs/` tree in the `radarsimx-deps` submodule and needs no network, `release` downloads the checksum-pinned `radarsimx-deps` GitHub release archives into a cache outside the build directory. All GitHub Actions workflows now build with `--deps=release`
-- Runtime CPU fallback for machines without a GPU. The execution policies resolve at compile time, so a GPU-enabled build would attempt CUDA execution even where no device exists; `sim_radar`, `sim_rcs` and `sim_lidar` now probe for a usable CUDA device and dispatch to the CPU policy when there is none. `sim_radar(device="gpu")` reports the fallback as a `RuntimeWarning`. A CPU-only build is unaffected, and an explicit `device="cpu"` request is unchanged
-- CPU fallback test suite (`test_system_cpu_fallback.py`)
-- `radarsimpy.simulator.gpu_available()`, reporting whether a simulation can actually run on the GPU. It answers the conjunction that matters -- the module was built with CUDA support *and* the machine exposes a usable CUDA device -- which is exactly what `sim_radar(device="auto")` branches on, so it also answers what `"auto"` will pick. The device probe is cached for the lifetime of the process and follows `CUDA_VISIBLE_DEVICES`. Its first use is a `skipif` guard on `test_cpu_gpu_parity`, which previously ran on CPU-only builds and compared the CPU result against itself
+- `radarsimpy.animation_kit` turns a keyframe-animated glTF/GLB model into targets, so rotors, wheels and flight paths move as authored in the file. Requires `pygltflib`
+- `mesh_kit.load_mesh` accepts an in-memory `{"points": ..., "cells": ...}` dictionary instead of a file path
+- `gate_delay` in `Receiver` for range-gated (stretch) processing, so long-range FMCW radars no longer alias. Defaults to `0` (previous behavior)
+- New properties: `Receiver.gate_delay`, `Receiver.gate_range`, `Radar.chirp_slope`, `Radar.unambiguous_range_span` and `Radar.unambiguous_range_window`
+- Automatic CPU fallback when a GPU build runs on a machine without a usable GPU
+- `simulator.gpu_available()` reports whether simulations can run on the GPU
+- `RADARSIMX_CUDA_ARCHITECTURES` limits a GPU build to chosen CUDA architectures for faster local builds
+- `--deps` build option to use the bundled third-party libraries (`repo`) or download them (`release`)
+- Benchmark and reference-capture scripts under `benchmarks/`
 
 ### Fixed
 
-- `radarsimpy.mesh_kit.import_mesh_module` docstring listed the backend search order as pyvista first; the code has always tried trimesh first
+- `import_mesh_module` docstring listed the wrong backend search order
 
 ### Changed
 
-- Substantially faster mesh (SBR) radar simulation, with baseband output unchanged. Measured against the previous release on the benchmark sweep: **GPU 1.1x-8.2x** (RTX 3050, CUDA 13.3) and **CPU 2.9x-6.3x** (16 logical cores), with `sim_radar(..., level="sample")` dropping from 10.7 s to 1.7 s on the CPU path. The CPU path's output is bit-identical to before and reproducible from run to run; the GPU path moves by ~1e-15 relative, which is atomicAdd ordering. See the `radarsimcpp` changelog for the individual changes
-- A GPU-enabled build now has OpenMP for its host code paths, so `sim_radar(..., device="cpu")` on such a build is no longer single-threaded. It was 64.9 s on a scene a CPU-only build ran in 3.1 s; it is now 0.64 s. The `device` docstring no longer carries the performance caveat, and the no-CUDA-device `RuntimeWarning` no longer mentions it
-- `sim_rcs` is substantially faster on scenes large enough to exceed the ray-pool budget. The per-tile ray count was capped by a constant that did not account for the size of a ray, so a 5x5 m plate at 77 GHz with density 1 asked for a single 4.97 GB tile; on a 4 GB card that oversubscribes and pages over PCIe rather than failing. 2.69 s to 0.23 s on an RTX 3050, 2.16 s to 1.00 s on the host. Host RCS is also 1.2x-1.5x faster from parallelizing its ray pool, and stays bit-reproducible run to run
-- Simulation output changes slightly, from five corrections in `radarsimcpp` to geometry and material handling that previously produced silently wrong results: triangles whose centres shared a Morton voxel were deleted from the scene, a one-triangle scene was invisible, the azimuth ray footprint was missing its `sin(theta)` Jacobian, two paths could put a NaN into the baseband, and the perpendicular Fresnel coefficient was discarded for media with `|ep| < |mu|`. Baseband moves by 2e-6 to 2e-3 relative, dominated by the Jacobian: azimuth-only cases are unchanged, and a target at 45 degrees elevation drops 2.6-2.8 dB. Test expectations are updated accordingly
-- `Radar.timestamp` now starts at `gate_delay` rather than 0, reflecting when the receive window actually opens. Unchanged for the default un-gated receiver
-- Phase-noise range correlation is now governed by the residual delay `tau - gate_delay` instead of the full round-trip delay. At long range with a gate, close-in phase noise correctly cancels; previously it decorrelated according to absolute range and the LUT index wrapped
-- `sim_radar`, `sim_rcs` and `sim_lidar` all take `device` and default it to `"auto"`, selecting the GPU when one is usable and the CPU otherwise. `sim_rcs` and `sim_lidar` previously probed for a device with no way for the caller to override it; they now accept `"auto"`, `"gpu"` and `"cpu"` on the same terms as `sim_radar`, from one shared resolver so the three cannot disagree. `"auto"` is silent, because choosing the CPU there is the documented behaviour rather than a request that could not be honoured; `device="gpu"` still warns when it falls back, and that warning is now meaningful because it only fires when a caller asked for the GPU by name. `sim_radar` callers who passed nothing previously got `"gpu"`, so on a CPU-only build every call raised a fallback `RuntimeWarning`
-- Updated `radarsimcpp` submodule for range gate support
+- Much faster mesh simulation with unchanged results: 1.1x-8.2x on the GPU and 2.9x-6.3x on the CPU
+- GPU builds now use OpenMP on the CPU path, so `device="cpu"` is no longer single-threaded
+- Faster `sim_rcs` on large scenes (up to 10x on GPUs with limited memory)
+- Slight changes in simulation output from five geometry and material fixes in `radarsimcpp`. Targets at high elevation are the most affected (up to 2.8 dB lower at 45 degrees)
+- `Radar.timestamp` starts at `gate_delay` instead of 0
+- Phase noise correlation now uses the delay relative to the range gate
+- `sim_radar`, `sim_rcs` and `sim_lidar` all accept `device="auto"` (default), `"gpu"` or `"cpu"`. Only an explicit `"gpu"` warns when it falls back to the CPU
+- Updated `radarsimcpp` for range gate support
 
 ---
 
@@ -190,7 +168,7 @@ All notable changes to this project will be documented in this file.
 
 - `density` parameter to target APIs for per-target ray density control (0.0 uses global density)
 - `environment` flag to target APIs to mark large surrounding surfaces, using reduced ray density to improve simulation efficiency
-- `dry_run` in `sim_radar`, When enabled, the simulation will skip actual ray tracing while still performing setup and validation.
+- `dry_run` in `sim_radar` to run setup and validation without ray tracing
 - Runtime validation of target dictionary keys with `UserWarning` for unrecognized keys to catch typos and silently ignored properties
 - Ray-tracing simulation documentation page covering `density`, `level`, `ray_filter`, `back_propagating`, `skip_diffusion`, and `environment` parameters
 
