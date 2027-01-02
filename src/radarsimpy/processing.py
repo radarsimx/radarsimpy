@@ -21,6 +21,7 @@ environment you are running this script in.
 
 """
 
+from operator import index
 from warnings import warn
 import numpy as np
 from numpy.typing import NDArray
@@ -117,6 +118,14 @@ def range_doppler_fft(
     return doppler_fft(range_fft(data, rwin=rwin, n=rn), dwin=dwin, n=dn)
 
 
+def _threshold_array(data):
+    """Return zeros for the thresholds of ``data``, never in an integer type."""
+    # Integer data would cut off or wrap the threshold
+    is_float = np.issubdtype(data.dtype, np.floating)
+    dtype = np.promote_types(data.dtype, np.float32) if is_float else float
+    return np.zeros_like(data, dtype=dtype)
+
+
 def cfar_ca_1d(
     data: NDArray,
     guard: int,
@@ -146,7 +155,9 @@ def cfar_ca_1d(
         Detector type, ``linear`` or ``squarelaw``. ``default squarelaw``
     :param float offset:
         CFAR threshold offset. If offect is None, threshold offset is
-        ``2*trailing(pfa^(-1/2/trailing)-1)``. ``default None``
+        ``2*trailing(pfa^(-1/2/trailing)-1)`` for ``squarelaw``, and the
+        square root of ``4/pi`` times that for ``linear`` (an approximation
+        for few trailing cells). ``default None``
 
     :return: CFAR threshold. The dimension is the same as ``data``
     :rtype: numpy.1darray or numpy.2darray
@@ -156,13 +167,16 @@ def cfar_ca_1d(
         raise ValueError("Input data should not be complex.")
 
     data_shape = np.shape(data)
-    cfar = np.zeros_like(data)
+    cfar = _threshold_array(data)
 
     if offset is None:
         if detector == "squarelaw":
             a = trailing * 2 * (pfa ** (-1 / (trailing * 2)) - 1)
         elif detector == "linear":
-            a = np.sqrt(trailing * 2 * (pfa ** (-1 / (trailing * 2)) - 1))
+            # The mean of Rayleigh amplitudes is sqrt(pi/4) times their RMS value
+            a = np.sqrt(
+                4 / np.pi * trailing * 2 * (pfa ** (-1 / (trailing * 2)) - 1)
+            )
         else:
             raise ValueError("`detector` can only be `linear` or `squarelaw`.")
     else:
@@ -217,7 +231,9 @@ def cfar_ca_2d(
         Detector type, ``linear`` or ``squarelaw``. ``default squarelaw``
     :param float offset:
         CFAR threshold offset. If offect is None, threshold offset is
-        ``2*trailing(pfa^(-1/2/trailing)-1)``. ``default None``
+        ``N(pfa^(-1/N)-1)`` for ``squarelaw`` with ``N`` trailing cells, and
+        the square root of ``4/pi`` times that for ``linear`` (an
+        approximation for few trailing cells). ``default None``
 
     :return: CFAR threshold. The dimension is the same as ``data``
     :rtype: numpy.1darray or numpy.2darray
@@ -244,7 +260,10 @@ def cfar_ca_2d(
         if detector == "squarelaw":
             a = (t_num - g_num) * (pfa ** (-1 / (t_num - g_num)) - 1)
         elif detector == "linear":
-            a = np.sqrt((t_num - g_num) * (pfa ** (-1 / (t_num - g_num)) - 1))
+            # The mean of Rayleigh amplitudes is sqrt(pi/4) times their RMS value
+            a = np.sqrt(
+                4 / np.pi * (t_num - g_num) * (pfa ** (-1 / (t_num - g_num)) - 1)
+            )
         else:
             raise ValueError("`detector` can only be `linear` or `squarelaw`.")
     else:
@@ -293,6 +312,9 @@ def os_cfar_threshold(k: int, n: int, pfa: float) -> float:
 
     t_max = 1e32
     t_min = 1
+    if fun(k, n, t_min, pfa) < 0 and pfa < 1:
+        # A high rank can need a factor below 1
+        t_max, t_min = 1, 0
 
     for _ in range(0, max_iter):
         m_n = t_max - fun(k, n, t_max, pfa) * (t_min - t_max) / (
@@ -342,7 +364,8 @@ def cfar_os_1d(
         Number of trailing cells on one side, total trailing cells are
         ``2*trailing``
     :param int k:
-        Rank in the order. ``k`` is usuall chosen to satisfy ``N/2 < k < N``.
+        Rank in the order, from 1 (smallest cell) to ``N`` (largest cell).
+        ``k`` is usuall chosen to satisfy ``N/2 < k < N``.
         Typically, ``k`` is on the order of ``0.75N``
     :param float pfa:
         Probability of false alarm. ``default 1e-5``
@@ -367,8 +390,12 @@ def cfar_os_1d(
     if np.iscomplexobj(data):
         raise ValueError("Input data should not be complex.")
 
+    if not 1 <= k <= trailing * 2:
+        raise ValueError("`k` must be between 1 and the number of trailing cells.")
+    k = index(k)
+
     data_shape = np.shape(data)
-    cfar = np.zeros_like(data)
+    cfar = _threshold_array(data)
     leading = trailing
     # trailing = n-leading
 
@@ -382,7 +409,7 @@ def cfar_os_1d(
     else:
         a = offset
 
-    if k < trailing or k > trailing * 2:
+    if k < trailing:
         warn(
             "``k`` is usuall chosen to satisfy ``N/2 < k < N "
             "(N = " + str(trailing * 2) + ")``. "
@@ -402,10 +429,10 @@ def cfar_os_1d(
             )
             if data.ndim == 1:
                 samples = np.sort(data[win_idx.astype(int)])
-                cfar[idx] = a * samples[k]
+                cfar[idx] = a * samples[k - 1]
             elif data.ndim == 2:
                 samples = np.sort(data[win_idx.astype(int), :], axis=0)
-                cfar[idx, :] = a * samples[k, :]
+                cfar[idx, :] = a * samples[k - 1, :]
 
     elif axis == 1:
         for idx in range(0, data_shape[1]):
@@ -420,7 +447,7 @@ def cfar_os_1d(
             )
             samples = np.sort(data[:, win_idx.astype(int)], axis=1)
 
-            cfar[:, idx] = a * samples[:, k]
+            cfar[:, idx] = a * samples[:, k - 1]
 
     return cfar
 
@@ -455,7 +482,8 @@ def cfar_os_2d(
         axis 0 and axis 1 are the same
     :type trailing: int or list[int]
     :param int k:
-        Rank in the order. ``k`` is usuall chosen to satisfy ``N/2 < k < N``.
+        Rank in the order, from 1 (smallest cell) to ``N`` (largest cell).
+        ``k`` is usuall chosen to satisfy ``N/2 < k < N``.
         Typically, ``k`` is on the order of ``0.75N``
     :param float pfa:
         Probability of false alarm. ``default 1e-5``
@@ -479,7 +507,7 @@ def cfar_os_2d(
         raise ValueError("Input data should not be complex.")
 
     data_shape = np.shape(data)
-    cfar = np.zeros_like(data)
+    cfar = _threshold_array(data)
 
     guard = np.array(guard)
     if guard.size == 1:
@@ -493,13 +521,17 @@ def cfar_os_2d(
     # The training-cell count is needed by the ``k`` sanity check below
     # regardless of how the threshold factor is obtained, so it must not be
     # scoped to the ``offset is None`` branch. An empty training set makes
-    # ``samples[k]`` fail later with a bare IndexError, so reject it here for
+    # ``samples[k - 1]`` fail later with a bare IndexError, so reject it here for
     # both paths.
-    t_num = (2 * tg_sum[0] + 1) * (2 * tg_sum[1] + 1)
-    g_num = (2 * guard[0] + 1) * (2 * guard[1] + 1)
+    t_num = (2 * int(tg_sum[0]) + 1) * (2 * int(tg_sum[1]) + 1)
+    g_num = (2 * int(guard[0]) + 1) * (2 * int(guard[1]) + 1)
 
     if t_num == g_num:
         raise ValueError("No trailing bins!")
+
+    if not 1 <= k <= t_num - g_num:
+        raise ValueError("`k` must be between 1 and the number of trailing cells.")
+    k = index(k)
 
     if offset is None:
         if detector == "squarelaw":
@@ -511,7 +543,7 @@ def cfar_os_2d(
     else:
         a = offset
 
-    if k < (t_num - g_num) / 2 or k > t_num - g_num:
+    if k < (t_num - g_num) / 2:
         warn(
             "``k`` is usuall chosen to satisfy ``N/2 < k < N "
             "(N = " + str(t_num - g_num) + ")``. "
@@ -537,7 +569,7 @@ def cfar_os_2d(
             sample_cube = data[x, y]
             samples = np.sort(sample_cube[cfar_win].flatten())
 
-            cfar[idx_0, idx_1] = a * samples[k]
+            cfar[idx_0, idx_1] = a * samples[k - 1]
 
     return cfar
 

@@ -472,7 +472,7 @@ def test_no_trailing_bins_is_rejected(func):
 def test_os_cfar_2d_rejects_no_trailing_bins_with_an_offset():
     """
     An empty training set is invalid however the threshold factor was
-    obtained. Without this check ``samples[k]`` fails deep in the sliding
+    obtained. Without this check ``samples[k - 1]`` fails deep in the sliding
     window with a bare IndexError.
     """
     data = np.ones((16, 16))
@@ -527,15 +527,69 @@ def test_os_cfar_2d_offset_ignores_pfa_and_detector():
     npt.assert_allclose(proc.cfar_os_2d(data, detector="linear", **params), baseline)
 
 
+@pytest.mark.parametrize("k", [1, 6, 8])
+def test_os_cfar_uses_the_kth_smallest_cell(k):
+    """
+    Rank ``k`` counts from 1, as in the threshold equation of
+    ``os_cfar_threshold``, so ``k = N`` is the largest training cell.
+    """
+    line = np.array([7.0, 2.0, 9.0, 4.0, 5.0, 1.0, 8.0, 3.0, 6.0])
+    plane = line.reshape((3, 3))
+
+    # With rollover the N = 8 training cells of a cell are all the others.
+    expected = [2.0 * np.sort(np.delete(line, i))[k - 1] for i in range(9)]
+
+    along_0 = proc.cfar_os_1d(line, guard=0, trailing=4, k=k, offset=2.0)
+    columns = proc.cfar_os_1d(line[:, None], guard=0, trailing=4, k=k, offset=2.0)
+    along_1 = proc.cfar_os_1d(
+        line[None, :], guard=0, trailing=4, k=k, offset=2.0, axis=1
+    )
+    two_d = proc.cfar_os_2d(plane, guard=0, trailing=1, k=k, offset=2.0)
+
+    for cfar in (along_0, columns, along_1, two_d):
+        npt.assert_allclose(cfar.ravel(), expected)
+
+
+@pytest.mark.parametrize("func, n", [(proc.cfar_os_1d, 6), (proc.cfar_os_2d, 72)])
+def test_os_cfar_rejects_a_rank_outside_the_window(func, n):
+    """There is no cell below rank 1 or above rank ``N``."""
+    for k in (0, n + 1):
+        with pytest.raises(ValueError, match="between 1 and"):
+            func(np.ones((16, 16)), guard=1, trailing=3, k=k, offset=1.0)
+
+
+def test_os_cfar_threshold_below_one():
+    """With ``k = N = 128`` a ``pfa`` of 0.01 needs a factor below 1."""
+    t_os = proc.os_cfar_threshold(128, 128, 1e-2)
+
+    i = np.arange(128)
+    assert 0 < t_os < 1
+    npt.assert_allclose(np.prod((128 - i) / (128 - i + t_os)), 1e-2, rtol=1e-3)
+
+
+def test_os_cfar_false_alarm_rate(rng):
+    """In exponential noise the requested ``pfa`` is the measured one."""
+    noise = rng.exponential(size=(50000, 2)) * [1.0, 10.0]
+
+    cfar = proc.cfar_os_1d(noise, guard=0, trailing=8, k=12, pfa=1e-2)
+
+    # The threshold follows the noise level of each column.
+    npt.assert_allclose(np.mean(noise > cfar, axis=0), 1e-2, rtol=0.15)
+
+
 # =============================================================================
 # Detector and offset behaviour
 # =============================================================================
 
 
 @pytest.mark.parametrize("func, kwargs", CFAR_VARIANTS)
-def test_linear_detector_threshold_is_sqrt_of_squarelaw(func, kwargs):
+def test_linear_detector_threshold_follows_squarelaw(func, kwargs):
     """
     The linear detector uses the square root of the square-law factor.
+
+    The CA variants average amplitudes, and the mean of Rayleigh amplitudes
+    is ``sqrt(pi/4)`` times their RMS value, so their factor is larger by
+    ``sqrt(4/pi)``. An order statistic needs no such correction.
 
     On a flat unity field the noise estimate is 1, so away from the
     convolution edges the threshold is the scale factor itself.
@@ -546,7 +600,35 @@ def test_linear_detector_threshold_is_sqrt_of_squarelaw(func, kwargs):
     linear = func(data, pfa=1e-3, detector="linear", **kwargs)
 
     interior = (slice(12, -12), slice(12, -12))
-    npt.assert_allclose(linear[interior], np.sqrt(squarelaw[interior]), rtol=1e-9)
+    scale = 4 / np.pi if func in (proc.cfar_ca_1d, proc.cfar_ca_2d) else 1
+    npt.assert_allclose(
+        linear[interior], np.sqrt(scale * squarelaw[interior]), rtol=1e-9
+    )
+
+
+@pytest.mark.parametrize("detector", ["squarelaw", "linear"])
+def test_ca_cfar_false_alarm_rate(rng, detector):
+    """In receiver noise the requested ``pfa`` is the measured one."""
+    data = rng.exponential(size=(500, 500))
+    data[:, 250:] *= 100.0
+    if detector == "linear":
+        data = np.sqrt(data)
+
+    for func in (proc.cfar_ca_1d, proc.cfar_ca_2d):
+        alarm = data > func(data, guard=1, trailing=10, pfa=1e-2, detector=detector)
+        # Both noise levels, away from the borders and from the step
+        for cols in (slice(12, 238), slice(262, 488)):
+            npt.assert_allclose(np.mean(alarm[12:-12, cols]), 1e-2, rtol=0.1)
+
+
+@pytest.mark.parametrize("func, kwargs", CFAR_VARIANTS)
+def test_integer_input(func, kwargs):
+    """An integer type does not cut off or wrap the threshold."""
+    data = np.full((32, 32), 100, dtype=np.uint8)
+
+    for offset in (2.505, 2.57):
+        cfar = func(data, offset=offset, **kwargs)
+        npt.assert_allclose(cfar[12:-12, 12:-12], 100 * offset)
 
 
 @pytest.mark.parametrize("func, kwargs", CFAR_VARIANTS)
